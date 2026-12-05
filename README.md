@@ -2,7 +2,7 @@
 
 전기차의 충전 시간, 비용, 추가 주행 거리를 계산하고 충전기 종류별로 비교하는 웹 앱입니다.
 
-**Live demo:** https://2024271445-prog.github.io/ev-charge-calculator/
+**Live demo:** https://2024271445-prog.github.io/Ev/
 
 ## Features
 
