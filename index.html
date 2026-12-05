@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EV 충전 비용·시간 계산기</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --text: #16181d; --sub: #6b7280;
+    --line: #e5e7eb; --accent: #0f766e; --accent-soft: #e6f4f2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1115; --card: #181b21; --text: #f3f4f6; --sub: #9ca3af;
+            --line: #2a2f38; --accent: #2dd4bf; --accent-soft: #12302c; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo",
+         "Noto Sans KR", sans-serif; background: var(--bg); color: var(--text); }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 20px 60px; }
+  h1 { font-size: 26px; margin: 0 0 6px; }
+  .lead { color: var(--sub); margin: 0 0 24px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+          padding: 20px; margin-bottom: 16px; }
+  .card h2 { font-size: 16px; margin: 0 0 14px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  @media (max-width: 560px) { .grid, .grid3 { grid-template-columns: 1fr; } }
+  label { display: block; font-size: 13px; color: var(--sub); margin-bottom: 6px; }
+  input, select { width: 100%; padding: 10px 12px; font-size: 16px; border-radius: 10px;
+                  border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+  input:disabled { opacity: .5; }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text);
+           margin-bottom: 14px; cursor: pointer; }
+  .check input { width: auto; }
+  .range-row { display: flex; align-items: center; gap: 10px; }
+  .range-row input[type=range] { padding: 0; flex: 1; accent-color: var(--accent); }
+  .range-row output { min-width: 48px; text-align: right; font-weight: 600; }
+  .results { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  @media (max-width: 560px) { .results { grid-template-columns: 1fr; } }
+  .stat { background: var(--accent-soft); border-radius: 12px; padding: 14px; }
+  .stat .k { font-size: 12px; color: var(--sub); }
+  .stat .v { font-size: 22px; font-weight: 700; margin-top: 4px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { padding: 10px 6px; border-bottom: 1px solid var(--line); text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--sub); font-weight: 500; }
+  tr.best td { color: var(--accent); font-weight: 700; }
+  .note { font-size: 12px; color: var(--sub); margin-top: 10px; line-height: 1.6; }
+  #touBox[hidden] { display: none; }
+  footer { text-align: center; font-size: 12px; color: var(--sub); margin-top: 24px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>⚡ EV 충전 비용·시간 계산기</h1>
+  <p class="lead">차량과 충전 조건을 넣으면 충전 시간, 비용, 주행 가능 거리를 계산하고 충전기 종류별로 비교합니다.</p>
+
+  <section class="card">
+    <h2>차량</h2>
+    <div class="grid">
+      <div>
+        <label for="preset">차종 프리셋</label>
+        <select id="preset"></select>
+      </div>
+      <div>
+        <label for="battery">배터리 용량 (kWh)</label>
+        <input id="battery" type="number" min="10" max="200" step="0.1">
+      </div>
+      <div>
+        <label for="eff">전비 (km/kWh)</label>
+        <input id="eff" type="number" min="2" max="10" step="0.1">
+      </div>
+      <div>
+        <label for="maxdc">최대 급속 충전 속도 (kW)</label>
+        <input id="maxdc" type="number" min="20" max="400" step="1">
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>충전 조건</h2>
+    <div class="grid">
+      <div>
+        <label for="soc0">현재 배터리 (%)</label>
+        <div class="range-row"><input id="soc0" type="range" min="0" max="100" value="20"><output id="soc0o" for="soc0">20%</output></div>
+      </div>
+      <div>
+        <label for="soc1">목표 배터리 (%)</label>
+        <div class="range-row"><input id="soc1" type="range" min="0" max="100" value="80"><output id="soc1o" for="soc1">80%</output></div>
+      </div>
+      <div>
+        <label for="charger">충전기</label>
+        <select id="charger"></select>
+      </div>
+      <div>
+        <label for="price">요금 (원/kWh)</label>
+        <input id="price" type="number" min="0" step="1">
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>시간대별 요금</h2>
+    <label class="check"><input id="touOn" type="checkbox"> 시간대별 요금 적용 (경부하·중간부하·최대부하)</label>
+    <div id="touBox" hidden>
+      <div class="grid">
+        <div>
+          <label for="start">충전 시작 시각</label>
+          <input id="start" type="time" value="23:00" step="600">
+        </div>
+        <div>
+          <label for="season">계절</label>
+          <select id="season">
+            <option value="summer">봄·여름·가을 (3~10월)</option>
+            <option value="winter">겨울 (11~2월)</option>
+          </select>
+        </div>
+      </div>
+      <div class="grid3" style="margin-top:14px">
+        <div><label for="rLight">경부하 (원/kWh)</label><input id="rLight" type="number" min="0" step="1" value="110"></div>
+        <div><label for="rMid">중간부하 (원/kWh)</label><input id="rMid" type="number" min="0" step="1" value="210"></div>
+        <div><label for="rPeak">최대부하 (원/kWh)</label><input id="rPeak" type="number" min="0" step="1" value="290"></div>
+      </div>
+      <p class="note" id="touSchedule"></p>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>결과</h2>
+    <div class="results">
+      <div class="stat"><div class="k">충전 시간</div><div class="v" id="rTime">-</div></div>
+      <div class="stat"><div class="k">충전 비용</div><div class="v" id="rCost">-</div></div>
+      <div class="stat"><div class="k">추가 주행 거리</div><div class="v" id="rRange">-</div></div>
+    </div>
+    <p class="note" id="rDetail"></p>
+  </section>
+
+  <section class="card">
+    <h2>충전기별 비교</h2>
+    <table>
+      <thead><tr><th>충전기</th><th>시간</th><th>비용</th><th>100km당 비용</th></tr></thead>
+      <tbody id="cmp"></tbody>
+    </table>
+    <p class="note">
+      충전 속도는 차량의 충전 곡선(배터리가 찰수록 느려지는 테이퍼링)을 단순 모델로 계산한 뒤 충전기 출력으로 상한을 걸었습니다.
+      충전 손실은 완속 10%, 급속 7%로 가정했습니다. 요금은 예시값이며 실제 요금은 사업자·계약종별·시간대에 따라 다릅니다.
+      선택한 충전기 행에는 직접 입력한 요금이, 나머지 행에는 기본 요금이 적용됩니다(시간대별 요금을 켜면 모든 행에 같은 시간대 요금 적용).
+    </p>
+  </section>
+
+  <footer>Made by 2024271445-prog · Korea University Sejong, Future Mobility</footer>
+</main>
+
+<script>
+const PRESETS = [
+  { name: "아이오닉 5 롱레인지", battery: 84.0, eff: 5.0, maxdc: 240 },
+  { name: "EV6 롱레인지", battery: 84.0, eff: 5.1, maxdc: 240 },
+  { name: "코나 일렉트릭", battery: 64.8, eff: 5.5, maxdc: 100 },
+  { name: "레이 EV", battery: 35.2, eff: 5.1, maxdc: 50 },
+  { name: "테슬라 모델 Y RWD", battery: 60.0, eff: 5.6, maxdc: 170 },
+  { name: "직접 입력", battery: 70.0, eff: 5.0, maxdc: 150 },
+];
+const CUSTOM = PRESETS.length - 1;
+const CHARGERS = [
+  { id: "ac7",   name: "완속 7kW",     kw: 7,   dc: false, price: 290, loss: 0.10 },
+  { id: "dc50",  name: "급속 50kW",    kw: 50,  dc: true,  price: 324, loss: 0.07 },
+  { id: "dc100", name: "급속 100kW",   kw: 100, dc: true,  price: 347, loss: 0.07 },
+  { id: "dc200", name: "초급속 200kW", kw: 200, dc: true,  price: 347, loss: 0.07 },
+];
+// 시간대 구분 (시 단위, [시작, 끝)). 나머지 시간은 경부하.
+const TOU = {
+  summer: { mid: [[8, 11], [12, 13], [18, 22]], peak: [[11, 12], [13, 18]] },
+  winter: { mid: [[8, 9], [12, 16], [19, 22]],  peak: [[9, 12], [16, 19]] },
+};
+const $ = id => document.getElementById(id);
+
+PRESETS.forEach((p, i) => $("preset").add(new Option(p.name, i)));
+CHARGERS.forEach(c => $("charger").add(new Option(c.name, c.id)));
+$("charger").value = "dc100";
+
+function applyPreset() {
+  const p = PRESETS[$("preset").value];
+  $("battery").value = p.battery; $("eff").value = p.eff; $("maxdc").value = p.maxdc;
+}
+function applyChargerPrice() {
+  $("price").value = CHARGERS.find(c => c.id === $("charger").value).price;
+}
+
+// 배터리 잔량(%)에 따른 실제 충전 전력.
+// 차량 충전 곡선(최대 속도 × 테이퍼 계수)을 먼저 구하고 충전기 출력으로 상한을 건다.
+function powerAt(soc, charger, maxdc) {
+  if (!charger.dc) return charger.kw;
+  let f;
+  if (soc < 50) f = 1.0;
+  else if (soc < 80) f = 1.0 - (soc - 50) / 30 * 0.4;   // 100% -> 60%
+  else f = 0.6 - (soc - 80) / 20 * 0.45;                 // 60% -> 15%
+  return Math.max(Math.min(charger.kw, maxdc * f), 3);
+}
+
+function touBand(hour, season) {
+  const h = ((hour % 24) + 24) % 24;
+  const inAny = ranges => ranges.some(([a, b]) => h >= a && h < b);
+  if (inAny(TOU[season].peak)) return "peak";
+  if (inAny(TOU[season].mid)) return "mid";
+  return "light";
+}
+
+// rateAt(elapsedMinutes) -> 원/kWh. 시간 진행에 따라 요금을 적분한다.
+function simulate(charger, battery, maxdc, s0, s1, rateAt) {
+  if (s1 <= s0 || battery <= 0) return { minutes: 0, gridKWh: 0, storedKWh: 0, cost: 0 };
+  let minutes = 0, gridKWh = 0, cost = 0;
+  const step = 0.5; // % 단위 적분
+  for (let s = s0; s < s1; s += step) {
+    const ds = Math.min(step, s1 - s);
+    const kwh = battery * ds / 100;
+    const p = powerAt(s + ds / 2, charger, maxdc);
+    const dt = kwh / (p * (1 - charger.loss)) * 60;
+    const grid = kwh / (1 - charger.loss);
+    cost += grid * rateAt(minutes + dt / 2);
+    minutes += dt;
+    gridKWh += grid;
+  }
+  return { minutes, gridKWh, storedKWh: battery * (s1 - s0) / 100, cost };
+}
+
+const fmtTime = m => {
+  const t = Math.round(m);
+  if (t <= 0) return "0분";
+  const h = Math.floor(t / 60), mm = t % 60;
+  return h ? `${h}시간 ${mm}분` : `${mm}분`;
+};
+const fmtWon = w => Math.round(w).toLocaleString("ko-KR") + "원";
+const fmtRanges = rs => rs.map(([a, b]) => `${a}~${b}시`).join(", ");
+
+function render() {
+  const battery = +$("battery").value || 0, eff = +$("eff").value || 0, maxdc = +$("maxdc").value || 0;
+  const s0 = +$("soc0").value, s1 = +$("soc1").value, price = +$("price").value || 0;
+  $("soc0o").textContent = s0 + "%"; $("soc1o").textContent = s1 + "%";
+
+  const touOn = $("touOn").checked;
+  $("touBox").hidden = !touOn;
+  $("price").disabled = touOn;
+  const season = $("season").value;
+  const [sh, sm] = ($("start").value || "00:00").split(":").map(Number);
+  const startH = sh + sm / 60;
+  const rates = { light: +$("rLight").value || 0, mid: +$("rMid").value || 0, peak: +$("rPeak").value || 0 };
+  $("touSchedule").textContent =
+    `최대부하 ${fmtRanges(TOU[season].peak)} · 중간부하 ${fmtRanges(TOU[season].mid)} · 그 외 경부하. ` +
+    "충전 중 시간대가 바뀌면 구간별 요금을 나눠 계산합니다. 요금은 예시값입니다.";
+
+  const touRate = elapsed => rates[touBand(startH + elapsed / 60, season)];
+  const rateFor = c => touOn ? touRate : () => (c.id === ch.id ? price : c.price);
+
+  const ch = CHARGERS.find(c => c.id === $("charger").value);
+  const r = simulate(ch, battery, maxdc, s0, s1, rateFor(ch));
+  $("rTime").textContent = fmtTime(r.minutes);
+  $("rCost").textContent = fmtWon(r.cost);
+  $("rRange").textContent = Math.round(r.storedKWh * eff) + " km";
+
+  if (s1 <= s0) {
+    $("rDetail").textContent = "목표 배터리를 현재보다 높게 설정하세요.";
+  } else if (r.minutes <= 0) {
+    $("rDetail").textContent = "배터리 용량을 입력하세요.";
+  } else {
+    let txt = `배터리에 ${r.storedKWh.toFixed(1)}kWh 저장, 충전기에서 ${r.gridKWh.toFixed(1)}kWh 사용 (손실 포함). ` +
+              `평균 충전 속도 약 ${(r.storedKWh / (r.minutes / 60)).toFixed(0)}kW.`;
+    if (touOn) {
+      const endH = startH + r.minutes / 60;
+      const hh = Math.floor(endH) % 24, mm = Math.round((endH % 1) * 60);
+      const end = `${String(mm === 60 ? (hh + 1) % 24 : hh).padStart(2, "0")}:${String(mm % 60).padStart(2, "0")}`;
+      txt += ` 충전 종료 예상 ${end}, 평균 단가 ${Math.round(r.cost / r.gridKWh)}원/kWh.`;
+    }
+    $("rDetail").textContent = txt;
+  }
+
+  const rows = CHARGERS.map(c => {
+    const x = simulate(c, battery, maxdc, s0, s1, rateFor(c));
+    const km = x.storedKWh * eff;
+    return { c, x, per100: km > 0 ? x.cost / km * 100 : 0 };
+  });
+  const fastest = rows.reduce((a, b) => (b.x.minutes < a.x.minutes ? b : a));
+  $("cmp").innerHTML = rows.map(o =>
+    `<tr class="${o === fastest && r.minutes > 0 ? "best" : ""}"><td>${o.c.name}</td><td>${fmtTime(o.x.minutes)}</td>` +
+    `<td>${fmtWon(o.x.cost)}</td><td>${fmtWon(o.per100)}</td></tr>`).join("");
+}
+
+$("preset").addEventListener("change", () => { applyPreset(); render(); });
+$("charger").addEventListener("change", () => { applyChargerPrice(); render(); });
+["battery", "eff", "maxdc"].forEach(id => $(id).addEventListener("input", () => {
+  $("preset").value = CUSTOM; render();
+}));
+["soc0", "soc1", "price", "start", "rLight", "rMid", "rPeak"].forEach(id => $(id).addEventListener("input", render));
+["touOn", "season"].forEach(id => $(id).addEventListener("change", render));
+
+applyPreset(); applyChargerPrice(); render();
+</script>
+</body>
+</html>
