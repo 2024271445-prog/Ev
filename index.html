@@ -47,6 +47,36 @@
   tr.best td { color: var(--accent); font-weight: 700; }
   .note { font-size: 12px; color: var(--sub); margin-top: 10px; line-height: 1.6; }
   #touBox[hidden] { display: none; }
+  a { color: var(--accent); }
+  #curve { width: 100%; height: auto; display: block; }
+  #curve .grid-l { stroke: var(--line); stroke-width: 1; }
+  #curve .axis-t { fill: var(--sub); font-size: 11px; }
+  #curve .veh { fill: none; stroke: var(--sub); stroke-width: 2; stroke-dasharray: 5 4; }
+  #curve .act { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; }
+  #curve .rng { fill: var(--accent-soft); }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--sub); margin-top: 6px; }
+  .legend .sw { display: inline-block; width: 18px; height: 0; vertical-align: middle; margin-right: 6px; }
+  .sw-veh { border-top: 2px dashed var(--sub); }
+  .sw-act { border-top: 3px solid var(--accent); }
+  .sw-rng { height: 10px !important; background: var(--accent-soft); border-radius: 2px; }
+  .btn-row { margin-top: 14px; }
+  button { padding: 10px 16px; font-size: 15px; border-radius: 10px; border: 0;
+           background: var(--accent); color: #fff; font-weight: 600; cursor: pointer; }
+  @media (prefers-color-scheme: dark) { button { color: #0f1115; } }
+  button:disabled { opacity: .5; cursor: default; }
+  button.ghost { background: transparent; color: var(--accent); border: 1px solid var(--line);
+                 padding: 6px 10px; font-size: 13px; font-weight: 500; }
+  .st { border-top: 1px solid var(--line); padding: 12px 0; }
+  .st:first-child { border-top: 0; }
+  .st-h { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+  .st-name { font-weight: 600; }
+  .st-dist { color: var(--sub); font-size: 13px; white-space: nowrap; }
+  .st-sub { font-size: 13px; color: var(--sub); margin: 4px 0 8px; line-height: 1.5; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font-size: 12px; padding: 3px 8px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); }
+  .chip.ok { color: var(--accent); border-color: var(--accent); }
+  a.chip { text-decoration: none; }
+  .st-act { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
   footer { text-align: center; font-size: 12px; color: var(--sub); margin-top: 24px; }
 </style>
 </head>
@@ -142,10 +172,57 @@
       <tbody id="cmp"></tbody>
     </table>
     <p class="note">
-      충전 속도는 차량의 충전 곡선(배터리가 찰수록 느려지는 테이퍼링)을 단순 모델로 계산한 뒤 충전기 출력으로 상한을 걸었습니다.
+      충전 속도는 차종별 충전 곡선(직접 입력 시 일반 모델)에 충전기 출력으로 상한을 걸어 계산했습니다.
       충전 손실은 완속 10%, 급속 7%로 가정했습니다. 요금은 예시값이며 실제 요금은 사업자·계약종별·시간대에 따라 다릅니다.
       선택한 충전기 행에는 직접 입력한 요금이, 나머지 행에는 기본 요금이 적용됩니다(시간대별 요금을 켜면 모든 행에 같은 시간대 요금 적용).
     </p>
+  </section>
+
+  <section class="card">
+    <h2>충전 곡선</h2>
+    <svg id="curve" viewBox="0 0 600 250" role="img" aria-label="배터리 잔량에 따른 충전 전력 그래프"></svg>
+    <div class="legend">
+      <span><i class="sw sw-veh"></i>차량 최대 수용 전력</span>
+      <span><i class="sw sw-act"></i>선택한 충전기에서의 실제 전력</span>
+      <span><i class="sw sw-rng"></i>충전 구간</span>
+    </div>
+    <p class="note" id="curveNote"></p>
+  </section>
+
+  <section class="card">
+    <h2>주변 충전소</h2>
+    <p class="note" style="margin-top:0">
+      환경부(한국환경공단) 전기자동차 충전소 정보 API로 충전소와 실시간 상태를 불러옵니다.
+      <a href="https://www.data.go.kr/data/15076352/openapi.do" target="_blank" rel="noopener">공공데이터포털</a>에서
+      무료로 발급받은 인증키가 필요합니다. 인증키는 이 브라우저에만 저장되고 공공데이터포털 외에는 전송되지 않습니다.
+    </p>
+    <div class="grid">
+      <div>
+        <label for="apiKey">인증키 (일반 인증키)</label>
+        <input id="apiKey" type="password" autocomplete="off" placeholder="공공데이터포털 인증키">
+      </div>
+      <div>
+        <label for="zcode">시도</label>
+        <select id="zcode"></select>
+      </div>
+      <div>
+        <label for="zscode">시군구 코드 (선택, 5자리)</label>
+        <input id="zscode" type="text" inputmode="numeric" maxlength="5" placeholder="예: 36110 (세종시)">
+      </div>
+      <div>
+        <label for="onlyFast">필터</label>
+        <select id="onlyFast">
+          <option value="all">전체 충전소</option>
+          <option value="fast">급속 충전기 있는 곳만</option>
+          <option value="avail">지금 충전 가능한 곳만</option>
+        </select>
+      </div>
+    </div>
+    <div class="btn-row">
+      <button id="findBtn" type="button">내 위치 주변 충전소 찾기</button>
+    </div>
+    <p class="note" id="stStatus"></p>
+    <div id="stList"></div>
   </section>
 
   <footer>Made by 2024271445-prog · Korea University Sejong, Future Mobility</footer>
@@ -153,12 +230,18 @@
 
 <script>
 const PRESETS = [
-  { name: "아이오닉 5 롱레인지", battery: 84.0, eff: 5.0, maxdc: 240 },
-  { name: "EV6 롱레인지", battery: 84.0, eff: 5.1, maxdc: 240 },
-  { name: "코나 일렉트릭", battery: 64.8, eff: 5.5, maxdc: 100 },
-  { name: "레이 EV", battery: 35.2, eff: 5.1, maxdc: 50 },
-  { name: "테슬라 모델 Y RWD", battery: 60.0, eff: 5.6, maxdc: 170 },
-  { name: "직접 입력", battery: 70.0, eff: 5.0, maxdc: 150 },
+  // curve: [SoC %, 차량이 받아들이는 최대 급속 충전 전력 kW]. 공개 측정 자료를 단순화한 근사값.
+  { name: "아이오닉 5 롱레인지", battery: 84.0, eff: 5.0, maxdc: 240,
+    curve: [[0,180],[10,225],[45,232],[55,200],[70,170],[80,140],[82,90],[90,60],[95,30],[100,10]] },
+  { name: "EV6 롱레인지", battery: 84.0, eff: 5.1, maxdc: 240,
+    curve: [[0,180],[10,230],[45,235],[55,205],[70,175],[80,150],[82,90],[90,60],[95,30],[100,10]] },
+  { name: "코나 일렉트릭", battery: 64.8, eff: 5.5, maxdc: 100,
+    curve: [[0,95],[10,100],[50,100],[60,85],[75,70],[80,60],[85,40],[95,20],[100,8]] },
+  { name: "레이 EV", battery: 35.2, eff: 5.1, maxdc: 50,
+    curve: [[0,38],[10,42],[60,40],[80,32],[85,20],[95,10],[100,5]] },
+  { name: "테슬라 모델 Y RWD", battery: 60.0, eff: 5.6, maxdc: 170,
+    curve: [[0,150],[10,170],[25,160],[40,125],[60,90],[80,60],[90,40],[100,15]] },
+  { name: "직접 입력", battery: 70.0, eff: 5.0, maxdc: 150, curve: null },
 ];
 const CUSTOM = PRESETS.length - 1;
 const CHARGERS = [
@@ -186,15 +269,29 @@ function applyChargerPrice() {
   $("price").value = CHARGERS.find(c => c.id === $("charger").value).price;
 }
 
-// 배터리 잔량(%)에 따른 실제 충전 전력.
-// 차량 충전 곡선(최대 속도 × 테이퍼 계수)을 먼저 구하고 충전기 출력으로 상한을 건다.
-function powerAt(soc, charger, maxdc) {
-  if (!charger.dc) return charger.kw;
+// 차량이 받아들일 수 있는 급속 충전 전력(kW).
+// 차종별 곡선이 있으면 선형 보간, 없으면 일반 모델(최대 속도 × 테이퍼 계수)을 쓴다.
+function vehicleKW(soc, veh) {
+  const c = veh.curve;
+  if (c) {
+    if (soc <= c[0][0]) return c[0][1];
+    for (let i = 1; i < c.length; i++) {
+      const [x0, y0] = c[i - 1], [x1, y1] = c[i];
+      if (soc <= x1) return y0 + (y1 - y0) * (soc - x0) / (x1 - x0);
+    }
+    return c[c.length - 1][1];
+  }
   let f;
   if (soc < 50) f = 1.0;
   else if (soc < 80) f = 1.0 - (soc - 50) / 30 * 0.4;   // 100% -> 60%
   else f = 0.6 - (soc - 80) / 20 * 0.45;                 // 60% -> 15%
-  return Math.max(Math.min(charger.kw, maxdc * f), 3);
+  return veh.maxdc * f;
+}
+
+// 실제 충전 전력 = min(충전기 출력, 차량 곡선).
+function powerAt(soc, charger, veh) {
+  if (!charger.dc) return charger.kw;
+  return Math.max(Math.min(charger.kw, vehicleKW(soc, veh)), 3);
 }
 
 function touBand(hour, season) {
@@ -206,14 +303,15 @@ function touBand(hour, season) {
 }
 
 // rateAt(elapsedMinutes) -> 원/kWh. 시간 진행에 따라 요금을 적분한다.
-function simulate(charger, battery, maxdc, s0, s1, rateAt) {
+function simulate(charger, veh, s0, s1, rateAt) {
+  const battery = veh.battery;
   if (s1 <= s0 || battery <= 0) return { minutes: 0, gridKWh: 0, storedKWh: 0, cost: 0 };
   let minutes = 0, gridKWh = 0, cost = 0;
   const step = 0.5; // % 단위 적분
   for (let s = s0; s < s1; s += step) {
     const ds = Math.min(step, s1 - s);
     const kwh = battery * ds / 100;
-    const p = powerAt(s + ds / 2, charger, maxdc);
+    const p = powerAt(s + ds / 2, charger, veh);
     const dt = kwh / (p * (1 - charger.loss)) * 60;
     const grid = kwh / (1 - charger.loss);
     cost += grid * rateAt(minutes + dt / 2);
@@ -236,6 +334,8 @@ function render() {
   const battery = +$("battery").value || 0, eff = +$("eff").value || 0, maxdc = +$("maxdc").value || 0;
   const s0 = +$("soc0").value, s1 = +$("soc1").value, price = +$("price").value || 0;
   $("soc0o").textContent = s0 + "%"; $("soc1o").textContent = s1 + "%";
+  const preset = PRESETS[$("preset").value];
+  const veh = { battery, maxdc, curve: preset.curve };
 
   const touOn = $("touOn").checked;
   $("touBox").hidden = !touOn;
@@ -252,7 +352,8 @@ function render() {
   const rateFor = c => touOn ? touRate : () => (c.id === ch.id ? price : c.price);
 
   const ch = CHARGERS.find(c => c.id === $("charger").value);
-  const r = simulate(ch, battery, maxdc, s0, s1, rateFor(ch));
+  const r = simulate(ch, veh, s0, s1, rateFor(ch));
+  drawCurve(veh, ch, s0, s1);
   $("rTime").textContent = fmtTime(r.minutes);
   $("rCost").textContent = fmtWon(r.cost);
   $("rRange").textContent = Math.round(r.storedKWh * eff) + " km";
@@ -274,7 +375,7 @@ function render() {
   }
 
   const rows = CHARGERS.map(c => {
-    const x = simulate(c, battery, maxdc, s0, s1, rateFor(c));
+    const x = simulate(c, veh, s0, s1, rateFor(c));
     const km = x.storedKWh * eff;
     return { c, x, per100: km > 0 ? x.cost / km * 100 : 0 };
   });
@@ -283,6 +384,178 @@ function render() {
     `<tr class="${o === fastest && r.minutes > 0 ? "best" : ""}"><td>${o.c.name}</td><td>${fmtTime(o.x.minutes)}</td>` +
     `<td>${fmtWon(o.x.cost)}</td><td>${fmtWon(o.per100)}</td></tr>`).join("");
 }
+
+// ---------- 충전 곡선 그래프 ----------
+function drawCurve(veh, ch, s0, s1) {
+  const W = 600, H = 250, L = 44, R = 12, T = 24, B = 30;
+  const pw = W - L - R, ph = H - T - B;
+  const pts = [];
+  for (let s = 0; s <= 100; s += 1) pts.push(s);
+  const vehP = pts.map(s => ch.dc ? vehicleKW(s, veh) : ch.kw);
+  const actP = pts.map(s => powerAt(s, ch, veh));
+  const top = Math.max(10, ...vehP, ...actP);
+  const step = top > 200 ? 50 : top > 100 ? 25 : top > 40 ? 10 : 5;
+  const yMax = Math.ceil(top / step) * step;
+  const x = s => L + s / 100 * pw, y = p => T + ph - p / yMax * ph;
+  const path = arr => arr.map((p, i) => `${i ? "L" : "M"}${x(pts[i]).toFixed(1)},${y(p).toFixed(1)}`).join("");
+  let g = "";
+  for (let v = 0; v <= yMax; v += step) {
+    g += `<line class="grid-l" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/>` +
+         `<text class="axis-t" x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+  }
+  for (let s = 0; s <= 100; s += 20) {
+    g += `<text class="axis-t" x="${x(s)}" y="${H - 10}" text-anchor="middle">${s}%</text>`;
+  }
+  g += `<text class="axis-t" x="${L - 6}" y="${T - 12}" text-anchor="end">kW</text>`;
+  const rng = s1 > s0 ? `<rect class="rng" x="${x(s0)}" y="${T}" width="${x(s1) - x(s0)}" height="${ph}"/>` : "";
+  $("curve").innerHTML = rng + g + `<path class="veh" d="${path(vehP)}"/><path class="act" d="${path(actP)}"/>`;
+  $("curveNote").textContent = !ch.dc
+    ? "완속 충전은 배터리 잔량과 관계없이 충전기 출력(차량 탑재 충전기 한도 내)으로 일정하게 충전된다고 가정했습니다."
+    : veh.curve
+      ? "차종별 충전 곡선은 공개된 측정 자료를 단순화한 근사값입니다. 배터리 온도, 충전기 상태, 동시 충전 여부에 따라 실제와 다를 수 있습니다."
+      : "직접 입력한 차량은 일반 모델(50%까지 최대, 80%까지 60%로 감소, 이후 15%까지 감소)을 사용합니다.";
+}
+
+// ---------- 주변 충전소 (환경부 전기자동차 충전소 정보 API) ----------
+const ZCODES = [
+  ["11", "서울"], ["26", "부산"], ["27", "대구"], ["28", "인천"], ["29", "광주"], ["30", "대전"],
+  ["31", "울산"], ["36", "세종"], ["41", "경기"], ["43", "충북"], ["44", "충남"], ["46", "전남"],
+  ["47", "경북"], ["48", "경남"], ["50", "제주"], ["51", "강원"], ["52", "전북"],
+];
+const STAT = { "1": "통신이상", "2": "충전대기", "3": "충전중", "4": "운영중지", "5": "점검중", "9": "상태미확인" };
+const TYPE = {
+  "01": "DC차데모", "02": "AC완속", "03": "DC차데모+AC3상", "04": "DC콤보", "05": "DC차데모+DC콤보",
+  "06": "DC차데모+AC3상+DC콤보", "07": "AC3상", "08": "DC콤보(완속)",
+};
+const isFastType = t => !["02", "08"].includes(t);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+ZCODES.forEach(([v, n]) => $("zcode").add(new Option(n, v)));
+const saved = JSON.parse(localStorage.getItem("evStation") || "{}");
+$("apiKey").value = saved.key || "";
+$("zcode").value = saved.zcode || "36";
+$("zscode").value = saved.zscode || "";
+
+function distKm(a, b, c, d) {
+  const r = Math.PI / 180, dLat = (c - a) * r, dLng = (d - b) * r;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin(dLng / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
+}
+
+function getPosition() {
+  return new Promise(resolve => {
+    if (!navigator.geolocation) return resolve(null);
+    navigator.geolocation.getCurrentPosition(
+      p => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
+      () => resolve(null), { timeout: 10000, maximumAge: 300000 });
+  });
+}
+
+async function fetchPage(key, zcode, zscode, pageNo) {
+  const k = key.includes("%") ? key : encodeURIComponent(key);
+  let url = `https://apis.data.go.kr/B552584/EvCharger/getChargerInfo?serviceKey=${k}` +
+            `&pageNo=${pageNo}&numOfRows=9999&zcode=${zcode}&dataType=JSON`;
+  if (zscode) url += `&zscode=${zscode}`;
+  const res = await fetch(url);
+  const text = await res.text();
+  let data;
+  try { data = JSON.parse(text); } catch {
+    const m = text.match(/<returnAuthMsg>([^<]+)|<resultMsg>([^<]+)/);
+    throw new Error(m ? (m[1] || m[2]) : `응답을 해석할 수 없습니다 (HTTP ${res.status})`);
+  }
+  const body = data.response?.body ?? data;
+  const code = data.response?.header?.resultCode ?? data.resultCode;
+  if (code && code !== "00") throw new Error(data.response?.header?.resultMsg ?? data.resultMsg ?? `오류 코드 ${code}`);
+  let items = body.items?.item ?? body.items ?? [];
+  if (!Array.isArray(items)) items = [items];
+  return { items, total: +(body.totalCount ?? items.length) };
+}
+
+let stations = [];
+
+async function findStations() {
+  const key = $("apiKey").value.trim(), zcode = $("zcode").value, zscode = $("zscode").value.trim();
+  if (!key) { $("stStatus").textContent = "공공데이터포털 인증키를 입력하세요."; return; }
+  if (zscode && !/^\d{5}$/.test(zscode)) { $("stStatus").textContent = "시군구 코드는 숫자 5자리입니다."; return; }
+  localStorage.setItem("evStation", JSON.stringify({ key, zcode, zscode }));
+  $("findBtn").disabled = true;
+  $("stList").innerHTML = "";
+  try {
+    $("stStatus").textContent = "현재 위치를 확인하는 중…";
+    const pos = await getPosition();
+    $("stStatus").textContent = "충전소 정보를 불러오는 중… (지역이 넓으면 시간이 걸립니다)";
+    let all = [], page = 1, total = Infinity;
+    while (all.length < total && page <= 15) {
+      const r = await fetchPage(key, zcode, zscode, page++);
+      total = r.total; all = all.concat(r.items);
+      if (!r.items.length) break;
+      $("stStatus").textContent = `충전소 정보를 불러오는 중… ${all.length.toLocaleString()} / ${total.toLocaleString()}기`;
+    }
+    const map = new Map();
+    for (const c of all) {
+      if (c.delYn === "Y") continue;
+      let s = map.get(c.statId);
+      if (!s) {
+        s = { id: c.statId, name: c.statNm, addr: c.addr, lat: +c.lat, lng: +c.lng, busi: c.busiNm,
+              use: c.useTime, parkFree: c.parkingFree, limit: c.limitYn, chargers: [] };
+        map.set(c.statId, s);
+      }
+      s.chargers.push({ type: c.chgerType, stat: c.stat, kw: +c.output || 0 });
+    }
+    stations = [...map.values()].map(s => ({
+      ...s,
+      dist: pos && s.lat && s.lng ? distKm(pos.lat, pos.lng, s.lat, s.lng) : null,
+      maxKw: Math.max(0, ...s.chargers.map(c => c.kw)),
+      hasFast: s.chargers.some(c => isFastType(c.type)),
+      avail: s.chargers.filter(c => c.stat === "2").length,
+    }));
+    stations.sort((a, b) => (a.dist ?? 1e9) - (b.dist ?? 1e9) || a.name.localeCompare(b.name));
+    $("stStatus").textContent = `${stations.length.toLocaleString()}개 충전소(${all.length.toLocaleString()}기)를 불러왔습니다. ` +
+      (pos ? "가까운 순으로 최대 20곳을 표시합니다." : "위치 권한이 없어 이름순으로 표시합니다.");
+    renderStations();
+  } catch (e) {
+    const cors = e instanceof TypeError;
+    $("stStatus").textContent = cors
+      ? "API에 연결하지 못했습니다. 네트워크 상태를 확인하거나, 브라우저가 공공데이터포털 응답을 차단했을 수 있습니다(CORS)."
+      : `불러오기 실패: ${e.message}. 인증키가 맞는지, 발급 후 활성화(최대 1~2시간)가 됐는지 확인하세요.`;
+  } finally {
+    $("findBtn").disabled = false;
+  }
+}
+
+function renderStations() {
+  const f = $("onlyFast").value;
+  const list = stations.filter(s => f === "fast" ? s.hasFast : f === "avail" ? s.avail > 0 : true).slice(0, 20);
+  if (!list.length) { $("stList").innerHTML = stations.length ? '<p class="note">조건에 맞는 충전소가 없습니다.</p>' : ""; return; }
+  $("stList").innerHTML = list.map((s, i) => {
+    const counts = {};
+    s.chargers.forEach(c => { counts[c.stat] = (counts[c.stat] || 0) + 1; });
+    const chips = Object.entries(counts).map(([k, n]) =>
+      `<span class="chip ${k === "2" ? "ok" : ""}">${esc(STAT[k] || "기타")} ${n}</span>`).join("");
+    const types = [...new Set(s.chargers.map(c => TYPE[c.type] || c.type))].join(", ");
+    const kakao = `https://map.kakao.com/link/map/${encodeURIComponent(s.name)},${s.lat},${s.lng}`;
+    return `<div class="st">
+      <div class="st-h"><span class="st-name">${esc(s.name)}</span>
+        <span class="st-dist">${s.dist != null ? (s.dist < 1 ? Math.round(s.dist * 1000) + "m" : s.dist.toFixed(1) + "km") : ""}</span></div>
+      <div class="st-sub">${esc(s.addr)}<br>${esc(s.busi)} · 최대 ${s.maxKw || "?"}kW · ${esc(types)}
+        ${s.use ? " · " + esc(s.use) : ""}${s.parkFree === "Y" ? " · 주차무료" : ""}${s.limit === "Y" ? " · 이용제한" : ""}</div>
+      <div class="chips">${chips}</div>
+      <div class="st-act">
+        ${s.maxKw ? `<button class="ghost" type="button" data-apply="${i}">이 충전소 출력으로 계산</button>` : ""}
+        ${s.lat ? `<a class="chip" href="${kakao}" target="_blank" rel="noopener">카카오맵</a>` : ""}
+      </div></div>`;
+  }).join("");
+  $("stList").querySelectorAll("[data-apply]").forEach(b => b.addEventListener("click", () => {
+    const s = list[+b.dataset.apply];
+    // 충전소 최대 출력 이하인 가장 큰 충전기 종류를 고른다.
+    const fit = CHARGERS.filter(c => c.kw <= s.maxKw).pop() || CHARGERS[0];
+    $("charger").value = fit.id; applyChargerPrice(); render();
+    $("rTime").scrollIntoView({ behavior: "smooth", block: "center" });
+  }));
+}
+
+$("findBtn").addEventListener("click", findStations);
+$("onlyFast").addEventListener("change", renderStations);
 
 $("preset").addEventListener("change", () => { applyPreset(); render(); });
 $("charger").addEventListener("change", () => { applyChargerPrice(); render(); });
